@@ -1,11 +1,18 @@
 import 'package:flutter/material.dart';
 
 class TimelineScreen extends StatefulWidget {
-  final Function(double, int) onGoalSet;
-  final double currentGoal;
+  final Function(double, int) onGoalSet; 
+  final double currentGoal;             
   final int currentDays;
+  final String currencySymbol;
 
-  const TimelineScreen({super.key, required this.onGoalSet, required this.currentGoal, required this.currentDays});
+  const TimelineScreen({
+    super.key, 
+    required this.onGoalSet, 
+    required this.currentGoal, 
+    required this.currentDays,
+    required this.currencySymbol,
+  });
 
   @override
   State<TimelineScreen> createState() => _TimelineScreenState();
@@ -36,7 +43,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
           TextField(
             controller: _moneyController,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'Target Amount (\$)', border: OutlineInputBorder()),
+            decoration: InputDecoration(labelText: 'Target Amount (${widget.currencySymbol})', border: const OutlineInputBorder()),
           ),
           const SizedBox(height: 10),
           TextField(
@@ -54,14 +61,17 @@ class _TimelineScreenState extends State<TimelineScreen> {
                 FocusScope.of(context).unfocus();
               }
             },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.deepPurple, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.primary, 
+              foregroundColor: Theme.of(context).colorScheme.onPrimary
+            ),
             child: const Center(child: Text('Save & Reset Current Progress')),
           ),
           const Divider(height: 40),
           
           if (widget.currentDays > 0) ...[
-            Text('Daily Target: \$${dailyAmount.toStringAsFixed(2)}', 
-              style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.deepPurple, fontSize: 16)),
+            Text('Daily Target: ${widget.currencySymbol}${dailyAmount.toStringAsFixed(2)}', 
+              style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary, fontSize: 16)),
             const SizedBox(height: 10),
             Expanded(
               child: ListView.builder(
@@ -71,7 +81,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
                     contentPadding: EdgeInsets.zero,
                     leading: CircleAvatar(child: Text('${index + 1}')),
                     title: Text('DAY ${index + 1}'),
-                    trailing: Text('\$${dailyAmount.toStringAsFixed(2)}', 
+                    trailing: Text('${widget.currencySymbol}${dailyAmount.toStringAsFixed(2)}', 
                       style: const TextStyle(color: Colors.green, fontWeight: FontWeight.bold)),
                   );
                 },
