@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 
 class TimelineScreen extends StatefulWidget {
   final Function(double, int) onGoalSet; 
+  final VoidCallback onCancelGoal; // Added callback to cancel the goal
   final double currentGoal;             
   final int currentDays;
-  final String currencySymbol;
+  final String currencySymbol; 
 
   const TimelineScreen({
     super.key, 
     required this.onGoalSet, 
+    required this.onCancelGoal,
     required this.currentGoal, 
     required this.currentDays,
     required this.currencySymbol,
@@ -63,9 +65,10 @@ class _TimelineScreenState extends State<TimelineScreen> {
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: Theme.of(context).colorScheme.primary, 
-              foregroundColor: Theme.of(context).colorScheme.onPrimary
+              foregroundColor: Theme.of(context).colorScheme.onPrimary,
+              minimumSize: const Size.fromHeight(45)
             ),
-            child: const Center(child: Text('Save & Reset Current Progress')),
+            child: const Text('Save & Reset Current Progress'),
           ),
           const Divider(height: 40),
           
@@ -87,6 +90,19 @@ class _TimelineScreenState extends State<TimelineScreen> {
                 },
               ),
             ),
+            const SizedBox(height: 10),
+            // "Cancel this goal" button at the bottom
+            TextButton.icon(
+              onPressed: () {
+                widget.onCancelGoal();
+                setState(() {
+                  _moneyController.clear();
+                  _daysController.clear();
+                });
+              }, 
+              icon: const Icon(Icons.cancel, color: Colors.red), 
+              label: const Text("Cancel this goal", style: TextStyle(color: Colors.red)),
+            )
           ],
         ],
       ),

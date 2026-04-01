@@ -3,16 +3,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:io';
 import 'timeline.dart';
 import 'settings.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter/services.dart';
 
 final ValueNotifier<bool> themeNotifier = ValueNotifier(false);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
-
+//  await prefs.clear();
   final bool savedTheme = prefs.getBool('isDarkMode') ?? false;
-  themeNotifier.value = savedTheme; 
-
+  themeNotifier.value = savedTheme;
+  
   runApp(MyApp(prefs: prefs));
 }
 
@@ -21,32 +23,39 @@ class MyApp extends StatelessWidget {
   const MyApp({super.key, required this.prefs});
 
   @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: themeNotifier,
-      builder: (context, isDark, child) {
-        return MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: ThemeData(
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: Colors.lightBlue, 
-              primary: Colors.pinkAccent,
-              brightness: Brightness.light,
-            ),
+Widget build(BuildContext context) {
+  return ValueListenableBuilder<bool>(
+    valueListenable: themeNotifier,
+    builder: (context, isDark, child) {
+      return MaterialApp(
+        debugShowCheckedModeBanner: false,
+        // LIGHT THEME
+        theme: ThemeData(
+          useMaterial3: true,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: Colors.lightBlue,
+            primary: Colors.pinkAccent,
+            brightness: Brightness.light,
           ),
-          darkTheme: ThemeData(
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: Colors.deepPurple, 
-              surface: Colors.black,
-              brightness: Brightness.dark,
-            ),
+          textTheme: GoogleFonts.robotoTextTheme(ThemeData.light().textTheme),
+        ),
+        // DARK THEME
+        darkTheme: ThemeData(
+          useMaterial3: true,
+          scaffoldBackgroundColor: const Color(0xFF131314),
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: Colors.deepPurple,
+            surface: const Color(0xFF131314),
+            brightness: Brightness.dark,
           ),
-          themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
-          home: MyHomePage(prefs: prefs),
-        );
-      },
-    );
-  }
+          textTheme: GoogleFonts.robotoTextTheme(ThemeData.dark().textTheme),
+        ),
+        themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
+        home: MyHomePage(prefs: prefs),
+      );
+    },
+  );
+}
 }
 
 class MyHomePage extends StatefulWidget {
@@ -59,7 +68,7 @@ class MyHomePage extends StatefulWidget {
 
 class _MyHomePageState extends State<MyHomePage> {
   // Application State
-  double? balance; // Nullable for first launch
+  double? balance; 
   double savings = 0.00;
   double totalSavings = 0.00;
   double goalAmount = 0.00;
@@ -70,10 +79,13 @@ class _MyHomePageState extends State<MyHomePage> {
   String userName = "User";
   String? profileImagePath;
   String currencySymbol = '\$';
+  String? passcode;
+  bool isUnlocked = false;
 
   int _selectedIndex = 1;
   final TextEditingController _transferController = TextEditingController();
   final TextEditingController _balanceController = TextEditingController();
+  final TextEditingController _passcodeController = TextEditingController();
 
   @override
   void initState() {
@@ -81,10 +93,8 @@ class _MyHomePageState extends State<MyHomePage> {
     _loadSavedData();
   }
 
-  // PERSISTENCE LOGIC
   void _loadSavedData() {
     setState(() {
-      // If balance doesn't exist, it remains null (triggers setup screen)
       if (widget.prefs.containsKey('balance')) {
         balance = widget.prefs.getDouble('balance');
       }
@@ -92,12 +102,16 @@ class _MyHomePageState extends State<MyHomePage> {
       userName = widget.prefs.getString('userName') ?? "User";
       profileImagePath = widget.prefs.getString('profileImagePath');
       currencySymbol = widget.prefs.getString('currencySymbol') ?? '\$';
+      passcode = widget.prefs.getString('passcode');
       
-      // Goal memory
       goalAmount = widget.prefs.getDouble('goalAmount') ?? 0.00;
       goalDays = widget.prefs.getInt('goalDays') ?? 0;
       savings = widget.prefs.getDouble('savings') ?? 0.00;
       _history = widget.prefs.getStringList('history') ?? [];
+
+      if (passcode == null || passcode!.isEmpty) {
+        isUnlocked = true;
+      }
     });
   }
 
@@ -114,15 +128,17 @@ class _MyHomePageState extends State<MyHomePage> {
     widget.prefs.setString('userName', userName);
     if (profileImagePath != null) widget.prefs.setString('profileImagePath', profileImagePath!);
     widget.prefs.setString('currencySymbol', currencySymbol);
+    if (passcode != null) {
+      widget.prefs.setString('passcode', passcode!);
+    } else {
+      widget.prefs.remove('passcode');
+    }
   }
 
-  // CORE APP LOGIC
   void _setInitialBalance() {
     double? initialBal = double.tryParse(_balanceController.text);
     if (initialBal != null && initialBal >= 0) {
-      setState(() {
-        balance = initialBal;
-      });
+      setState(() => balance = initialBal);
       _saveData();
       _balanceController.clear();
       FocusScope.of(context).unfocus();
@@ -139,22 +155,98 @@ class _MyHomePageState extends State<MyHomePage> {
     _saveData();
   }
 
-  void _updateBalance() {
-    double? newBal = double.tryParse(_balanceController.text);
-    if (newBal != null) {
-      setState(() => balance = newBal);
-      _saveData();
-      _balanceController.clear();
-      FocusScope.of(context).unfocus();
-    }
+  void _cancelGoal() {
+    setState(() {
+      balance = (balance ?? 0) + savings;
+      totalSavings -= savings; // Revert the total savings
+      if (totalSavings < 0) totalSavings = 0; // Prevent negative
+      goalAmount = 0;
+      goalDays = 0;
+      savings = 0;
+      _history.clear();
+    });
+    _saveData();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text("Goal Cancelled"),
+        content: const Text("Your funds have been restored from your savings back to your balance."),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("OK"))],
+      )
+    );
+  }
+
+  void _resetTotalSavings() {
+    setState(() {
+      totalSavings = 0.00;
+    });
+    _saveData();
+  }
+
+  void _showBalanceDialog() {
+    final TextEditingController adjustController = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Adjust Balance'),
+        content: TextField(
+          controller: adjustController,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(labelText: 'Amount ($currencySymbol)'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              double? amount = double.tryParse(adjustController.text);
+              if (amount != null && amount > 0 && balance != null) {
+                if (balance! - amount < 0) {
+                  Navigator.pop(ctx);
+                  _showInsufficientFundsDialog();
+                  return;
+                }
+                setState(() => balance = balance! - amount);
+                _saveData();
+              }
+              Navigator.pop(ctx);
+            },
+            child: const Text('Subtract', style: TextStyle(color: Colors.red)),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              double? amount = double.tryParse(adjustController.text);
+              if (amount != null && amount > 0) {
+                setState(() => balance = (balance ?? 0) + amount);
+                _saveData();
+              }
+              Navigator.pop(ctx);
+            },
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showInsufficientFundsDialog() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text("Insufficient Balance"),
+        content: const Text("You do not have enough funds in your balance to complete this action."),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("OK"))],
+      )
+    );
   }
 
   void _transferToSavings() {
     if (goalAmount <= 0) return;
-
     double? amount = double.tryParse(_transferController.text);
 
-    if (amount != null && amount > 0 && amount <= (balance ?? 0)) {
+    if (amount != null && amount > 0) {
+      if (amount > (balance ?? 0)) {
+        _showInsufficientFundsDialog();
+        return;
+      }
       setState(() {
         balance = balance! - amount;
         savings += amount;
@@ -167,7 +259,42 @@ class _MyHomePageState extends State<MyHomePage> {
     }
   }
 
-  // UI BUILDERS
+  Widget _buildLockScreen() {
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(40.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.lock, size: 80, color: Colors.grey),
+              const SizedBox(height: 20),
+              const Text('Enter Passcode', style: TextStyle(fontSize: 22)),
+              const SizedBox(height: 20),
+              TextField(
+                controller: _passcodeController,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                maxLength: 4,
+                textAlign: TextAlign.center,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(border: OutlineInputBorder()),
+                onChanged: (val) {
+                  if (val == passcode) {
+                    setState(() {
+                      isUnlocked = true;
+                      _passcodeController.clear();
+                    });
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildSetupScreen() {
     return Center(
       child: Padding(
@@ -238,7 +365,6 @@ class _MyHomePageState extends State<MyHomePage> {
                         Text('$currencySymbol${displaySavings.toStringAsFixed(2)} of $currencySymbol${goalAmount.toStringAsFixed(2)}', 
                           style: TextStyle(fontSize: 18, color: isGoalReached ? Colors.green : Theme.of(context).colorScheme.primary)),
                         if (goalDays > 0) Text('Timeframe: $goalDays Days', style: const TextStyle(fontSize: 12)),
-                        
                         if (!isGoalReached && goalAmount > 0)
                           Padding(
                             padding: const EdgeInsets.only(top: 4.0),
@@ -254,25 +380,39 @@ class _MyHomePageState extends State<MyHomePage> {
           ),
           const SizedBox(height: 20),
           
-          Text('Balance: $currencySymbol${balance!.toStringAsFixed(2)}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-          Text('So far you\'ve saved: $currencySymbol${totalSavings.toStringAsFixed(2)}', 
-            style: const TextStyle(fontSize: 16, color: Colors.blueGrey)),
-          
-          const SizedBox(height: 15),
-
-          TextField(
-            controller: _balanceController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'Edit Balance', prefixIcon: Icon(Icons.edit)),
+          GestureDetector(
+            onTap: _showBalanceDialog,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text('Balance: $currencySymbol${balance!.toStringAsFixed(2)}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                const SizedBox(width: 8),
+                const Icon(Icons.edit, size: 18, color: Colors.grey),
+              ],
+            ),
           ),
-          TextButton(onPressed: _updateBalance, child: const Text('Update')),
-
+          const SizedBox(height: 8),
+          
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text('So far you\'ve saved: $currencySymbol${totalSavings.toStringAsFixed(2)}', 
+                style: const TextStyle(fontSize: 16, color: Colors.blueGrey)),
+              IconButton(
+                icon: const Icon(Icons.refresh, size: 16, color: Colors.redAccent),
+                onPressed: _resetTotalSavings,
+                tooltip: "Reset my savings",
+              )
+            ],
+          ),
+          
           const Divider(height: 30),
 
           TextField(
             controller: _transferController,
             enabled: goalAmount > 0,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            //inputFormatters: [FilteringTextInputFormatter.digitsOnly], // digit-only constraint but limits to whole number values
             decoration: const InputDecoration(labelText: 'Transfer Amount', border: OutlineInputBorder()),
           ),
           const SizedBox(height: 10),
@@ -286,7 +426,7 @@ class _MyHomePageState extends State<MyHomePage> {
           
           const Align(
             alignment: Alignment.centerLeft,
-            child: Text('Goal History', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            child: Text('Savings History', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           ),
           const SizedBox(height: 10),
           if (_history.isEmpty)
@@ -315,16 +455,26 @@ class _MyHomePageState extends State<MyHomePage> {
 
   @override
   Widget build(BuildContext context) {
-    // safely check if the file path exists before rendering the image to prevent crashes
+    if (!isUnlocked) {
+      return _buildLockScreen();
+    }
+
     bool hasValidImage = profileImagePath != null && File(profileImagePath!).existsSync();
 
     final List<Widget> pages = [
-      TimelineScreen(onGoalSet: _setNewGoal, currentGoal: goalAmount, currentDays: goalDays, currencySymbol: currencySymbol),
+      TimelineScreen(
+        onGoalSet: _setNewGoal, 
+        onCancelGoal: _cancelGoal, // Passed down to the timeline
+        currentGoal: goalAmount, 
+        currentDays: goalDays, 
+        currencySymbol: currencySymbol
+      ),
       balance == null ? _buildSetupScreen() : _buildHomeContent(),
       SettingsScreen(
         userName: userName,
         profileImagePath: profileImagePath,
         currencySymbol: currencySymbol,
+        passcode: passcode,
         onNameChanged: (newName) {
           setState(() => userName = newName);
           _saveSettings();
@@ -337,6 +487,10 @@ class _MyHomePageState extends State<MyHomePage> {
           setState(() => currencySymbol = newSymbol);
           _saveSettings();
         },
+        onPasscodeChanged: (newPasscode) {
+          setState(() => passcode = newPasscode);
+          _saveSettings();
+        }
       ),
     ];
 
@@ -354,9 +508,21 @@ class _MyHomePageState extends State<MyHomePage> {
             Text('Hello, $userName!', style: const TextStyle(fontSize: 18)),
           ],
         ),
+        actions: balance == null 
+            ? null 
+            : [
+                IconButton(
+                  icon: const Icon(Icons.settings),
+                  onPressed: () {
+                    setState(() {
+                      _selectedIndex = 2; // Jump to settings tab
+                    });
+                  },
+                )
+              ],
       ),
       body: pages[_selectedIndex],
-      bottomNavigationBar: balance == null ? null : BottomNavigationBar( // Hide nav bar during setup
+      bottomNavigationBar: balance == null ? null : BottomNavigationBar( 
         currentIndex: _selectedIndex,
         onTap: (i) => setState(() => _selectedIndex = i),
         items: const [
