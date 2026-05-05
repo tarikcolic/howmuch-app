@@ -43,6 +43,88 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+<<<<<<< Updated upstream
+=======
+  void _showPasscodeDialog() {
+    TextEditingController passController = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text("Set / Reset Passcode"),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text("Enter a 4-digit code. Leave blank to unset."),
+            TextField(
+              controller: passController,
+              keyboardType: TextInputType.number,
+              maxLength: 4,
+              obscureText: true,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly], 
+              decoration: const InputDecoration(hintText: "****"),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("Cancel")),
+          ElevatedButton(
+            onPressed: () {
+              if (passController.text.isEmpty) {
+                widget.onPasscodeChanged(null); 
+              } else if (passController.text.length == 4) {
+                widget.onPasscodeChanged(passController.text); 
+              }
+              Navigator.pop(ctx);
+            },
+            child: const Text("Save"),
+          ),
+        ],
+      )
+    );
+  }
+
+  void _showInviteDialog() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text("Invite Friends"),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              "Share this QR code or the link to download the app.",
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 20),
+            Image.asset(
+              'assets/qr-howmuch-app-releases-tag-v1.0.1.png',
+              height: 220,
+              width: 220,
+              fit: BoxFit.contain,
+              // Fallback if image fails to load
+              errorBuilder: (context, error, stackTrace) {
+                return const Icon(Icons.broken_image, size: 50, color: Colors.grey);
+              },
+            ),
+            const SizedBox(height: 20),
+            const SelectableText(
+              "https://github.com/tarikcolic/howmuch-app/releases/download/v1.0.1/howmuch-app-v1.0.1.apk",
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.blue, fontSize: 12),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text("Close"),
+          )
+        ],
+      ),
+    );
+  }
+
+>>>>>>> Stashed changes
   @override
   Widget build(BuildContext context) {
     bool hasValidImage = widget.profileImagePath != null && File(widget.profileImagePath!).existsSync();
